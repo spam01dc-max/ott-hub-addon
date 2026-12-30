@@ -45,10 +45,19 @@ def fetch(url,data=None,headers=None,tries=4,timeout=60):
             if getattr(e,"code",0) in (400,404,422): break
             time.sleep(int(getattr(e,"headers",None) and e.headers.get("Retry-After") or 4*(k+1)))
     raise err
+class Slow(Exception): "JustWatch asked us to slow down, or this run used its share."
+LEFT=[int(os.environ.get("JW_BUDGET","90"))]
 def gql(q,v=None):
-    d=json.loads(fetch("https://apis.justwatch.com/graphql",json.dumps({"query":q,"variables":v or {}}).encode(),{"Content-Type":"application/json"}))
+    """One polite JustWatch call: about one a second, a fixed share per script, and a full stop on the first 429."""
+    if LEFT[0]<=0: raise Slow("share used")
+    LEFT[0]-=1;time.sleep(1)
+    try: d=json.loads(fetch("https://apis.justwatch.com/graphql",json.dumps({"query":q,"variables":v or {}}).encode(),{"Content-Type":"application/json"},tries=1))
+    except Exception as e:
+        if getattr(e,"code",0)==429: LEFT[0]=0;save("pause.json",{"until":time.time()+3*3600});raise Slow("429")
+        raise
     if d.get("errors"): raise RuntimeError(d["errors"][0]["message"])
-    time.sleep(.12); return d["data"]
+    return d["data"]
+if load("pause.json",{}).get("until",0)>time.time(): LEFT[0]=0
 C='content(country:$c,language:"en"){title originalReleaseYear originalReleaseDate shortDescription posterUrl externalIds{imdbId} genres{shortName} scoring{imdbScore}}'
 def slim(n):
     c=n["content"];i=(c["externalIds"] or {}).get("imdbId")

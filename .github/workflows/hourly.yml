@@ -23,6 +23,14 @@ jobs:
           path: state
           key: state-${{ github.run_id }}
           restore-keys: state-
+      - name: Start from the saved data if nothing is remembered yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f state/library.json ]; then
+            gh release download seed -p state.tar.gz
+            tar xzf state.tar.gz
+          fi
       - id: up
         run: sh update.sh
       - if: steps.up.outputs.changed == 'true'

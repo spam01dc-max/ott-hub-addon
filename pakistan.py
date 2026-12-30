@@ -40,7 +40,8 @@ def main():
     print("found on IMDb",n)
     # Popularity order from JustWatch, where it knows the show
     rank={}
-    for c in ("PK","IN","GB","US"):
+    try:
+      for c in ("PK","IN","GB","US"):
         a=None
         for _ in range(3):
             d=gql("query X($c:Country!,$a:String){popularTitles(country:$c,first:100,after:$a,sortBy:POPULAR,filter:{objectTypes:[SHOW],productionCountries:[\"PK\"]}){pageInfo{endCursor hasNextPage} edges{node{"+C+"}}}}",{"c":c,"a":a})["popularTitles"]
@@ -49,6 +50,8 @@ def main():
                 if x: rank.setdefault(x["i"],(len(rank),x))
             a=d["pageInfo"]["endCursor"]
             if not d["pageInfo"]["hasNextPage"]: break
+    except Exception as e: print("popularity, keeping the old order:",e)
+    for i,(r,x) in pk.get("rank",{}).items(): rank.setdefault(i,(len(rank),x))
     print("known to JustWatch",len(rank))
     todo={v["i"]:(items[q]["t"],items[q]["ch"],v["d"],items[q]["y"],v.get("P","")) for q,v in W.items() if q in items and v["i"].startswith("tt")}
     for i,(r,x) in rank.items(): x["n"].startswith("7/7") or todo.setdefault(i,(x["n"],[],x["d"],"",""))
@@ -71,7 +74,7 @@ def main():
             if "media-amazon.com" in poster and "._V1_" in poster: poster=poster.split("._V1_")[0]+"._V1_UX342_.jpg"
             S2[i]={"i":i,"n":x[1]["n"] if x[1] else re.sub(r"\s*\(.*?\)$","",t),"y":(d or wy or m.get("released") or m.get("releaseInfo") or "")[:4],"d":d or (m.get("released") or "")[:10] or wy,"c":bool(m.get("name")),"s":((x[1] or {}).get("s") or m.get("description") or "")[:280],"P":poster,"ch":chs,"k":x[0],"r":m.get("imdbRating"),"v":len(m.get("videos") or [])}
     if len(S2)<0.7*len(old): raise SystemExit("Pakistani list shrank, keeping the old one")
-    save("pakistan.json",{"shows":S2,"day":day,"found":found,"tried":tried,"pics":pics})
+    save("pakistan.json",{"shows":S2,"day":day,"found":found,"tried":tried,"pics":pics,"rank":rank})
     import collections
     print("years",sorted(collections.Counter(s["y"] for s in S2.values()).items())[-9:],"no Cinemeta page",sum(not s["c"] for s in S2.values()));print("shows",len(S2),collections.Counter(c for s in S2.values() for c in s["ch"] or ["-"]),"with episodes",sum(s["v"]>0 for s in S2.values()))
     print([(s["n"],s["d"],s["ch"],s["v"]) for s in sorted(S2.values(),key=lambda s:s["d"],reverse=True)[:45]]);print("popular",[(s["n"],s["y"],s["ch"]) for s in sorted(S2.values(),key=lambda s:s["k"])[:20]])

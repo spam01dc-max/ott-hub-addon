@@ -1,0 +1,47 @@
+name: Hourly update
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: hourly
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment:
+      name: github-pages
+      url: https://spam01dc-max.github.io/ott-hub-addon/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v5
+        with:
+          path: state
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - id: up
+        run: sh update.sh
+      - if: steps.up.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - if: steps.up.outputs.changed == 'true'
+        uses: actions/deploy-pages@v5
+      - run: cp state/next.sha state/live.sha
+      - uses: actions/cache/save@v5
+        with:
+          path: state
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the schedule alive
+        run: |
+          m=$(date +%Y-%m)
+          if [ "$(cat heartbeat.txt 2>/dev/null)" != "$m" ]; then
+            echo "$m" > heartbeat.txt
+            git config user.name "hourly-update"
+            git config user.email "actions@users.noreply.github.com"
+            git add heartbeat.txt && git commit -qm "Monthly heartbeat" && git push -q
+          fi
